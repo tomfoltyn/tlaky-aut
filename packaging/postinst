@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+# Přístup k rádiu, displeji a klávesnici bez roota.
+users=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 {print $1}')
+for group in spi gpio video input audio; do
+    getent group "$group" >/dev/null || continue
+    for user in $users; do
+        usermod -aG "$group" "$user" || true
+    done
+done
+if command -v udevadm >/dev/null; then
+    udevadm control --reload 2>/dev/null || true
+    udevadm trigger --subsystem-match=leds 2>/dev/null || true
+fi
+echo "TPMS Zero: po první instalaci Zero restartuj, aby začala platit práva."

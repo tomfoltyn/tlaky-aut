@@ -1,0 +1,2 @@
+# TPMS Zero: skupina gpio smí zapnout napájení rozšiřujícího modulu.
+SUBSYSTEM=="leds", KERNEL=="ext_5v_out|ext_usb_gpio_fun", RUN+="/bin/sh -c 'chgrp gpio /sys%p/brightness && chmod g+w /sys%p/brightness'"
