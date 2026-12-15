@@ -98,6 +98,10 @@ class Streaming(unittest.TestCase):
             if item:
                 items.append(item["ms"])
         self.assertEqual(items, [9, 117])
+        self.assertFalse(w.recent[0]["spike"])
+        for i in range(20):
+            w.feed(9 + i * 0.003, "FW", b"x", -60 if i == 3 else -100, -101)
+        self.assertEqual(len(w.spikes), 1)      # jediné měření je rušení
         self.assertEqual(len(w.recent), 2)
 
     def test_background_worker(self):
@@ -235,6 +239,28 @@ class FakeScanner:
 def hit(sensor, bar=2.3, key="renault"):
     return ("hit", {"key": key, "id": sensor, "id_hex": "%08X" % sensor, "model": "Renault",
                     "pressure_bar": bar, "temp_c": 20, "rssi": -60})
+
+
+class Display(unittest.TestCase):
+    def test_only_changed_rows_are_written(self):
+        from PIL import Image
+        from tpms_zero.screen import Framebuffer
+        fb = Framebuffer.__new__(Framebuffer)
+        fb.w, fb.h, fb.stride, fb.shown = 320, 170, 640, None
+        writes = []
+
+        class Memory:
+            def __setitem__(self, where, what):
+                writes.append(where.start // 640)
+        fb.mem = Memory()
+        image = Image.new("RGB", (320, 170))
+        fb.show(image)
+        self.assertEqual(len(writes), 170)
+        writes.clear()
+        fb.show(image)
+        image.putpixel((5, 99), (255, 255, 255))
+        fb.show(image)
+        self.assertEqual(writes, [99])
 
 
 class Application(unittest.TestCase):

@@ -146,6 +146,7 @@ class SignalWatch:
 
     def __init__(self):
         self.recent = collections.deque(maxlen=30)
+        self.spikes = collections.deque(maxlen=10)
         self.before = collections.deque(maxlen=5)
         self.parts = None
 
@@ -156,12 +157,13 @@ class SignalWatch:
             if not loud:
                 self.before.append(data)
                 return None
-            self.parts, self.peak = list(self.before), rssi
+            self.parts, self.peak, self.loud = list(self.before), rssi, 0
             self.start = self.last = now
             self.before.clear()
         self.parts.append(data)
         if loud:
             self.last, self.peak = now, max(self.peak, rssi)
+            self.loud += 1
         if now - self.last > self.GAP or now - self.start > self.LONGEST:
             return self.finish(profile)
         return None
@@ -172,9 +174,13 @@ class SignalWatch:
             return None
         item = {"profile": profile, "rssi": self.peak,
                 "ms": round((self.last - self.start) * 1000),
+                "t": round(self.start, 3),
+                # Jediné silné měření bývá rušení od samotného Zera. Rámec
+                # senzoru trvá aspoň 5 ms a v sérii se opakuje.
+                "spike": self.loud < 2,
                 "bits": b"".join(self.parts).hex()}
         self.parts = None
-        self.recent.append(item)
+        (self.spikes if item["spike"] else self.recent).append(item)
         return item
 
 
@@ -195,10 +201,11 @@ def run(radio, keys, events, commands, clock=time.monotonic, sleep=time.sleep, w
 
     def finished(item):
         if item:
-            events.put(("signal", item["profile"], item["rssi"], item["ms"]))
+            if not item["spike"]:
+                events.put(("signal", item["profile"], item["rssi"], item["ms"]))
             if record:
                 _append(record["path"], item)
-                record["count"] += 1
+                record["count"] += not item["spike"]
 
     while True:
         profile, _ = schedule[index % len(schedule)]
@@ -250,7 +257,7 @@ def run(radio, keys, events, commands, clock=time.monotonic, sleep=time.sleep, w
                 break
             if command[0] == "record":
                 # Začne tím, co si pamatuje, takže se uloží i právě minulý signál.
-                for item in watch.recent:
+                for item in [*watch.spikes, *watch.recent]:
                     _append(command[1], item)
                 record = {"path": command[1], "until": now + command[2],
                           "count": len(watch.recent)}

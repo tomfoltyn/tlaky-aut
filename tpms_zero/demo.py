@@ -50,6 +50,7 @@ def pack(half_bits):
 
 class DemoRadio:
     name = "demo"
+    tail = None
     overflows = 0
 
     # (profil, sestavení rámce, ID, tlak kPa, teplota, síla, perioda s)
@@ -79,7 +80,9 @@ class DemoRadio:
         now = self.clock()
         count = int((now - self.last) * 1e6 / PROFILES[self.profile][1] / 8)
         self.last = now
-        rssi = -98 + self.rng.random() * 3
+        # Série rámců trvá déle než jedno čtení, proto síla chvíli doznívá.
+        rssi = self.tail if self.tail else -98 + self.rng.random() * 3
+        self.tail = None
         out = self.rng.randbytes(max(count, 1))
         for i, (profile, build, sensor, kpa, temp, level, period) in enumerate(self.SENSORS):
             heard = profile == self.profile or profile in WIDE.get(self.profile, ())
@@ -91,7 +94,7 @@ class DemoRadio:
                     frame = stretch(frame, PROFILES[profile][1])
                 for _ in range(3):
                     out += pack(frame) + self.rng.randbytes(20)
-                rssi = level + self.rng.uniform(-2, 2)
+                rssi = self.tail = level + self.rng.uniform(-2, 2)
         return out, rssi, True
 
     def alive(self):

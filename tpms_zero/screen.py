@@ -38,6 +38,7 @@ class Framebuffer:
             if self.bpp != 16:
                 raise OSError("displej má %d bitů na bod, čekal jsem 16" % self.bpp)
             self.mem = mmap.mmap(fd, size)
+            self.shown = None
         finally:
             os.close(fd)
 
@@ -56,9 +57,13 @@ class Framebuffer:
     def show(self, image):
         data = to_rgb565(image)
         h, w = min(self.h, data.shape[0]), min(self.w, data.shape[1])
+        # Jen změněné řádky: přenos na displej ruší rádio na stejné sběrnici.
         for y in range(h):
+            if self.shown is not None and (data[y] == self.shown[y]).all():
+                continue
             start = y * self.stride
             self.mem[start:start + w * 2] = data[y, :w].tobytes()
+        self.shown = data
 
 
 # Bez Fn posílají šipkové klávesy písmena, proto se F/X/Z/C berou jako šipky.
