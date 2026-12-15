@@ -57,7 +57,7 @@ def diagnose(mhz, seconds):
         print("CHYBA:", exc)
         return 1
     print("Modul: %s, verze čipu 0x%02X" % (radio.name, radio.version))
-    for profile in ("F52", "F25", "O120"):
+    for profile in ("FW", "OW"):
         radio.listen(profile)
         start, total, top = time.monotonic(), 0, -130
         while time.monotonic() - start < 1:
@@ -79,6 +79,8 @@ def diagnose(mhz, seconds):
                     h = event[1]
                     print("%-18s %-9s %.2f bar  %s °C  %.0f dBm"
                           % (h["model"], h["id_hex"], h["pressure_bar"], h["temp_c"], h["rssi"]))
+                elif event[0] == "signal":
+                    print("silný signál %.0f dBm, %d ms, %s" % (event[2], event[3], event[1]))
                 elif event[0] == "error":
                     print("CHYBA:", event[1])
                     return 1

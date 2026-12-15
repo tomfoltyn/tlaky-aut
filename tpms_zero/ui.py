@@ -54,6 +54,8 @@ class App:
         self.running = True
         self.scanner, self.demo = None, False
         self.error, self.radio_name, self.signal = None, None, None
+        self.strong = None          # poslední silný signál (dBm, ms, čas)
+        self.last_hit = 0
         self.alarmed = {}
         self.note, self.note_until = None, 0
         self.edit = None            # (text, co s ním po Enteru)
@@ -104,9 +106,11 @@ class App:
             elif kind == "state":
                 self.signal = event[1:]
                 changed = self.page == "scan"
+            elif kind == "signal":
+                self.strong = (event[2], event[3], self.clock())
             elif kind == "recorded":
                 if event[2]:
-                    self.say("Uloženo %d úseků do záznamu" % event[2], 5)
+                    self.say("Uloženo %d signálů do záznamu" % event[2], 5)
                 else:
                     self.say("Žádný signál, nic se neuložilo", 5)
             elif kind == "hit":
@@ -116,6 +120,7 @@ class App:
         return changed
 
     def on_hit(self, hit):
+        self.last_hit = self.clock()
         known = self.store.wheel_of(hit["key"], hit["id"])
         hit = self.nearby.add(hit, trusted=bool(known))
         wheel = self.store.update(hit)
@@ -231,7 +236,7 @@ class App:
             os.makedirs(self.record_dir, exist_ok=True)
             name = time.strftime("zaznam-%Y%m%d-%H%M%S.jsonl")
             self.scanner.record(os.path.join(self.record_dir, name), 60)
-            self.say("Nahrávám 60 s, rozjeď se nebo upusť trochu tlaku", 60)
+            self.say("Nahrávám silné signály, 60 s", 60)
 
     def sensors(self):
         """Senzory v okolí; kurzor drží vybraný senzor, i když se pořadí změní."""
@@ -435,9 +440,10 @@ class App:
         if self.picking:
             return self.draw_pick(d)
         if not sensors:
-            lines = ["Poslouchám…",
-                     "Senzory ve stojícím autě většinou spí.",
-                     "Popojeď, nebo na chvíli upusť trochu vzduchu."]
+            lines = self.unknown_signal() or [
+                "Poslouchám…",
+                "Senzory ve stojícím autě většinou spí.",
+                "Popojeď, nebo na chvíli upusť trochu vzduchu."]
             for i, line in enumerate(lines):
                 d.text((WIDTH // 2, 62 + i * 21), line, font=font(17 if i == 0 else 15),
                        fill=TEXT if i == 0 else DIM, anchor="mm")
@@ -455,6 +461,19 @@ class App:
         if self.signal:
             _, peak, floor, _ = self.signal
             self.draw_meter(d, 274, 159, peak)
+
+    def unknown_signal(self):
+        """Co říct o silném signálu, ze kterého se nepodařilo nic přečíst."""
+        if not self.strong:
+            return None
+        dbm, ms, when = self.strong
+        age = self.clock() - when
+        if age < 0.7 or age > 60 or abs(self.last_hit - when) < 2:
+            return None
+        kind = ("Krátký (asi %d ms), mohl by to být senzor." if ms < 60
+                else "Dlouhý (asi %d ms), spíš klíč nebo ovladač.") % max(ms, 3)
+        return ["Neznámý signál, %d dBm, %s" % (dbm, age_text(int(age))), kind,
+                "R ho uloží a minutu nahrává dál."]
 
     def draw_meter(self, d, x, y, dbm):
         level = min(max((dbm + 105) / 60, 0), 1)

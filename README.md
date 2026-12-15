@@ -40,6 +40,13 @@ Aplikace to kontroluje každé dvě sekundy a výpadek ohlásí.
 - Čepičky na ventilky přes Bluetooth.
 - Senzory, pro které nemá dekodér. Ty jde nahrát klávesou **R** ve skenu.
 
+## Neznámý signál
+
+Když sken zachytí silný signál a nic z něj nepřečte, napíše jeho sílu a délku.
+Krátký může být senzor, dlouhý je spíš klíč od auta nebo ovladač. Klávesa **R**
+uloží posledních 30 silných signálů a minutu přidává další. Můžou v tom být
+i signály cizích aut.
+
 Údaj je informativní. Před huštěním přeměř tlak tlakoměrem.
 
 ## Když něco nejde

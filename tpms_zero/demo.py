@@ -5,7 +5,7 @@ import random
 import time
 
 from . import decoders as d
-from .decoders import PROFILES
+from .decoders import PROFILES, WIDE
 
 
 def manchester(data, bits=None):
@@ -35,6 +35,12 @@ def schrader_frame(sensor, kpa, temp):
     b.append(d._crc8(b, 7, 0xF0, 0x07))
     b[0] &= 0x3F                # tak začíná rámec ve vzduchu; CRC počítá s 0xF_
     return "1111010101" + manchester(b)
+
+
+def stretch(half_bits, te, step=25.5):
+    """Tentýž rámec, jak ho uvidí rychlejší vzorkování."""
+    count = int(len(half_bits) * te / step)
+    return "".join(half_bits[int(i * step / te)] for i in range(count))
 
 
 def pack(half_bits):
@@ -76,11 +82,15 @@ class DemoRadio:
         rssi = -98 + self.rng.random() * 3
         out = self.rng.randbytes(max(count, 1))
         for i, (profile, build, sensor, kpa, temp, level, period) in enumerate(self.SENSORS):
-            if profile == self.profile and now >= self.due[i]:
+            heard = profile == self.profile or profile in WIDE.get(self.profile, ())
+            if heard and now >= self.due[i]:
                 self.due[i] = now + period * self.rng.uniform(0.8, 1.2)
                 kpa += self.rng.uniform(-1, 1)
+                frame = build(sensor, kpa, temp)
+                if profile != self.profile:
+                    frame = stretch(frame, PROFILES[profile][1])
                 for _ in range(3):
-                    out += pack(build(sensor, kpa, temp)) + self.rng.randbytes(20)
+                    out += pack(frame) + self.rng.randbytes(20)
                 rssi = level + self.rng.uniform(-2, 2)
         return out, rssi, True
 

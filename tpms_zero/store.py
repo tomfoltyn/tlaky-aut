@@ -156,7 +156,10 @@ class Nearby:
     def list(self):
         limit = self.clock() - self.EXPIRE
         self.sensors = {k: s for k, s in self.sensors.items() if s["time"] >= limit}
-        return sorted(self.sensors.values(),
+        # SMD3MA4 má jen dvoubitový součet, jednou za pár minut mu vyhoví i šum.
+        shown = [s for s in self.sensors.values()
+                 if s["sure"] or s["key"] != "schrader_smd3"]
+        return sorted(shown,
                       key=lambda s: (not s["sure"], -round(s["rssi"] / 6), s["id"]))
 
 

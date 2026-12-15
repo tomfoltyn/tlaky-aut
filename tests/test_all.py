@@ -69,9 +69,45 @@ class Streaming(unittest.TestCase):
 
     def test_plan(self):
         self.assertEqual(scanner.plan(["renault"]), [("F52", ["renault"])])
-        profiles = {p for p, _ in scanner.plan(None)}
-        self.assertNotIn("O100", profiles)      # jen na výslovné přání
-        self.assertIn("O120", profiles)
+        self.assertEqual([p for p, _ in scanner.plan(None)],
+                         ["FW", "OW", "FW", "OW", "F100", "FW", "OW", "FW", "OW", "F120"])
+        self.assertNotIn("tyreguard", dict(scanner.plan(None))["OW"])
+        # Škoda: dvě rychlosti, ale žádné přepínání
+        self.assertEqual(scanner.plan(["bmw", "hyundai_vdo"]), [("FW", ["bmw", "hyundai_vdo"])])
+
+    def test_wide_stream_reports_each_frame_once(self):
+        rng = random.Random(8)
+        data = b""
+        for i in range(30):
+            frame = demo.renault_frame(500 + i, 220, 20)
+            data += demo.pack(demo.stretch(frame, 52)) + rng.randbytes(rng.randrange(20, 200))
+        for size in (9, 128, 700):
+            s = scanner.StreamDecoder(["renault", "bmw"], "FW")
+            ids = []
+            for i in range(0, len(data), size):
+                ids += [h["id"] for h in s.feed(data[i:i + size])]
+            ids += [h["id"] for h in s.feed(b"", flush=True)]
+            self.assertEqual(ids, list(range(500, 530)), size)
+
+    def test_strong_signals_are_remembered(self):
+        w = scanner.SignalWatch()
+        items = []
+        for i in range(200):
+            rssi = -50 if 50 <= i < 54 or 100 <= i < 140 else -100
+            item = w.feed(i * 0.003, "FW", b"x", rssi, -101)
+            if item:
+                items.append(item["ms"])
+        self.assertEqual(items, [9, 117])
+        self.assertEqual(len(w.recent), 2)
+
+    def test_background_worker(self):
+        worker, out = scanner.Background(), queue.Queue()
+        worker.push(lambda: out.put(1))
+        self.assertEqual(out.get(timeout=2), 1)
+        worker.push(lambda: 1 / 0)
+        worker.thread.join(2)
+        with self.assertRaises(ZeroDivisionError):
+            worker.push(lambda: None)
 
     def run_loop(self, commands, keys=None, limit=200):
         """Pustí smyčku s virtuálním časem."""
@@ -89,8 +125,8 @@ class Streaming(unittest.TestCase):
         return list(events.queue)
 
     def test_loop_finds_all_demo_sensors(self):
-        ids = {e[1]["id"] for e in self.run_loop([]) if e[0] == "hit"}
-        self.assertEqual(ids, {s[2] for s in demo.DemoRadio.SENSORS})
+        ids = [e[1]["id"] for e in self.run_loop([]) if e[0] == "hit"]
+        self.assertEqual({i for i in ids if ids.count(i) > 1}, {s[2] for s in demo.DemoRadio.SENSORS})
 
     def test_lost_module_is_reported(self):
         radio = demo.DemoRadio(seed=1)
@@ -238,6 +274,18 @@ class Application(unittest.TestCase):
         self.assertTrue(self.app.error)
         self.press("enter")
         self.assertEqual(self.app.module_state()[0], "hledám modul")
+
+    def test_unknown_signal_is_shown(self):
+        self.press("s")
+        self.send(("signal", "FW", -46, 9))
+        self.now += 1
+        self.assertIn("senzor", self.app.unknown_signal()[1])
+        self.app.draw()
+        self.send(("signal", "FW", -46, 300))
+        self.now += 1
+        self.assertIn("klíč", self.app.unknown_signal()[1])
+        self.send(hit(3))
+        self.assertIsNone(self.app.unknown_signal())
 
     def test_assign_persist_and_listen_only_to_own(self):
         self.assign_all()

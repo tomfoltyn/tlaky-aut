@@ -1097,7 +1097,12 @@ PROFILES = {
     "O120": ("OOK", 121, "OOK 120 us"),
     "O50": ("OOK", 51, "OOK 50 us"),
     "O100": ("OOK", 100, "OOK 100 us"),
+    # Široké profily: jeden rychlý proud, ze kterého se ostatní rychlosti
+    # poskládají podle délek pulzů. Rádio pak nemusí přepínat.
+    "FW": ("FSK", 25.5, "FSK, všechny rychlosti"),
+    "OW": ("OOK", 25.5, "OOK, všechny rychlosti"),
 }
+WIDE = {"FW": ("F25", "F52"), "OW": ("O50", "O100", "O120")}
 
 # (klíč, funkce, profil, silná kontrola) – silné CRC první, součty až po nich.
 # "silná" znamená aspoň 8bit CRC a k tomu dlouhou synchronizaci nebo další test.
@@ -1142,6 +1147,49 @@ EXPLICIT_ONLY = {"jansite", "jeep", "tyreguard"}
 
 _MAX_SYNC_TRIES = 64
 _INVERT = bytes([1, 0]) + bytes(range(2, 256))
+
+
+def reclock(samples, te, step=25.5, bias=0.5):
+    """Převede rychlé vzorky (numpy uint8 0/1) na půlbity délky te µs.
+
+    Vrací (půlbity, funkce převádějící polohu půlbitu na polohu vzorku).
+    """
+    import numpy as np
+    if te < 1.5 * step:
+        return samples.tobytes(), lambda pos: pos
+    if te > 3.5 * step:     # u pomalých signálů vyhladit jednovzorkové zákmity
+        before = np.concatenate((samples[:1], samples[:-1]))
+        after = np.concatenate((samples[1:], samples[-1:]))
+        samples = (before + samples + after >= 2).astype(np.uint8)
+    edges = np.flatnonzero(samples[1:] != samples[:-1]) + 1
+    edges = np.concatenate(([0], edges, [len(samples)]))
+    counts = np.floor(np.diff(edges) * step / te + bias).astype(int).clip(1, 64)
+    ends = np.cumsum(counts)
+
+    def locate(pos):
+        return int(edges[np.searchsorted(ends, pos, "right")])
+    return np.repeat(samples[edges[:-1]], counts).tobytes(), locate
+
+
+def decode_wide(bits, profile, keys):
+    """Jako decode(), ale z rychlého proudu. "pos" je poloha ve vzorcích."""
+    import numpy as np
+    samples = np.frombuffer(bits, np.uint8)
+    hits = []
+    for native in WIDE[profile]:
+        wanted = [k for k in keys if BY_KEY[k][1] == native]
+        if not wanted:
+            continue
+        te = PROFILES[native][1]
+        # Tři vzorky při dvou na půlbit můžou být jeden i dva: zkusit obojí.
+        for bias in ((0.5, 0.4) if 1.5 < te / 25.5 < 2.5 else (0.5,)):
+            view, locate = reclock(samples, te, bias=bias)
+            for hit in decode(view, wanted):
+                at = locate(hit["pos"])
+                if not any(h["key"] == hit["key"] and h["id"] == hit["id"]
+                           and abs(h["pos"] - at) < 100 for h in hits):
+                    hits.append(dict(hit, pos=at))
+    return sorted(hits, key=lambda h: h["pos"])
 
 
 def decode(bits, keys):
