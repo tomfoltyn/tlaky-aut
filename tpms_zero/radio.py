@@ -180,6 +180,10 @@ class CC1101:
     def _status(self, reg):
         return self.spi.xfer2([reg | 0xC0, 0])[1]
 
+    def alive(self):
+        """Odpovídá čip pořád stejně jako při připojení?"""
+        return self._status(VERSION) == self.version
+
     # -- příjem --
 
     def listen(self, profile):

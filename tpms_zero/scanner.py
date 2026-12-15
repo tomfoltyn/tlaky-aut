@@ -18,6 +18,7 @@ AUTO_ORDER = ["F52", "O120", "F52", "F25", "F52", "O50", "F52", "F120", "F52", "
 DWELL = 0.35            # jak dlouho zůstat na profilu
 STAY_AFTER_HIT = 2.5    # senzory vysílají sérii rámců: po zachycení počkat
 KEEP = 640              # půlbitů, které se přenášejí do dalšího okna
+CHECK_EVERY = 2.0       # jak často ověřit, že modul pořád odpovídá
 WINDOW = 2048           # po kolika nových půlbitech se dekóduje
 
 _UNPACK = [bytes((v >> (7 - i)) & 1 for i in range(8)) for v in range(256)]
@@ -79,7 +80,7 @@ def run(radio, keys, events, commands, clock=time.monotonic, sleep=time.sleep):
     schedule = plan(keys)
     streams = {p: StreamDecoder(k) for p, k in schedule}
     index, floor, record = 0, None, None
-    last_report = 0.0
+    last_report, last_check, silent = 0.0, clock(), 0
     while True:
         profile, _ = schedule[index % len(schedule)]
         stream = streams[profile]
@@ -112,6 +113,12 @@ def run(radio, keys, events, commands, clock=time.monotonic, sleep=time.sleep):
             if now - last_report > 0.5:
                 events.put(("state", profile, peak, floor, radio.overflows))
                 last_report, peak = now, -130.0
+            if now - last_check > CHECK_EVERY or silent:
+                # Jedna špatná odpověď může být rušení, tři po sobě už ne.
+                silent, last_check = (0 if radio.alive() else silent + 1), now
+                if silent >= 3:
+                    raise ConnectionError("Modul přestal odpovídat. Vypni Zero a "
+                                          "zkontroluj, jestli dobře sedí.")
             try:
                 command = commands.get_nowait()
             except queue.Empty:

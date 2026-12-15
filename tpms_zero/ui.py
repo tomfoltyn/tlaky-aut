@@ -293,6 +293,7 @@ class App:
             ("Hlásit pokles o", "%d %%" % car["alarm"]),
             ("Zvuk", "zapnutý" if common["beep"] else "vypnutý"),
             ("Kmitočet", ("%.2f MHz" % common["mhz"]).replace(".", ",")),
+            ("Modul", "demo" if self.demo else self.radio_name or "hledám"),
         ]
 
     def key_settings(self, key):
@@ -340,10 +341,14 @@ class App:
             d.text((WIDTH // 2, 159), text, font=f, fill=BG, anchor="mm")
         return image
 
-    def header(self, d, title, right="", color=DIM):
-        d.text((10, 13), clip(d, title, font(17, "bold"), 180),
+    def header(self, d, title, right="", color=DIM, dot=None):
+        width = d.textlength(right, font=font(14))
+        d.text((10, 13), clip(d, title, font(17, "bold"), WIDTH - 46 - width),
                font=font(17, "bold"), fill=TEXT, anchor="lm")
         d.text((WIDTH - 10, 13), right, font=font(14), fill=color, anchor="rm")
+        if dot:
+            x = WIDTH - 20 - width
+            d.ellipse([x - 4, 9, x + 4, 17], fill=dot)
 
     def footer(self, d, hints):
         """hints: [(klávesa, popis)]"""
@@ -355,15 +360,16 @@ class App:
             d.text((x, 159), label, font=font(14), fill=DIM, anchor="lm")
             x += d.textlength(label, font=font(14)) + 13
 
-    def radio_text(self):
+    def module_state(self):
+        """(text, barva textu, barva tečky) pro indikaci modulu."""
         if self.demo:
-            return "demo, simulovaná data", AMBER
+            return "demo, simulovaná data", AMBER, AMBER
         if not self.radio_name:
-            return "zapínám rádio", DIM
-        return ("%.2f MHz" % self.store.settings["mhz"]).replace(".", ","), DIM
+            return "hledám modul", DIM, LINE
+        return "modul připojen", GREEN, GREEN
 
     def draw_overview(self, d):
-        self.header(d, self.store.car["name"], *self.radio_text())
+        self.header(d, self.store.car["name"], *self.module_state())
         states = {w: self.store.status(w) for w in WHEELS}
         self.draw_car(d, 160, 86, states)
         for wheel, x, y, anchor in (("LP", 10, 28, "l"), ("PP", 310, 28, "r"),
@@ -425,7 +431,7 @@ class App:
     def draw_scan(self, d):
         sensors = self.sensors()
         brand = "Všechny" if self.demo else BRANDS[self.store.car["brand"]][0]
-        self.header(d, "Senzory v okolí", brand)
+        self.header(d, "Senzory v okolí", brand, dot=self.module_state()[2])
         if self.picking:
             return self.draw_pick(d)
         if not sensors:
@@ -523,11 +529,13 @@ class App:
     def draw_settings(self, d):
         self.header(d, "Nastavení", clip(d, self.store.car["name"], font(14), 150))
         rows = [(label, value, TEXT) for label, value in self.settings_rows()]
-        self.draw_list(d, rows, height=20, top=26, shown=6)
+        self.draw_list(d, rows, height=17, top=26, shown=7)
         self.footer(d, [("Šipky", "řádek a hodnota"), ("Enter", "uložit")])
 
     def draw_error(self, d):
-        self.header(d, "Rádio nejede", "", RED)
+        self.header(d, "Aplikace nemůže přijímat",
+                    "modul nepřipojen" if self.error.startswith("Modul") else "chyba",
+                    RED, RED)
         words, lines, f = self.error.split(), [""], font(16)
         for word in words:
             if d.textlength(lines[-1] + " " + word, font=f) > 290:

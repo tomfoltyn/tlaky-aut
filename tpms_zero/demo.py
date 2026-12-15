@@ -84,5 +84,8 @@ class DemoRadio:
                 rssi = level + self.rng.uniform(-2, 2)
         return out, rssi, True
 
+    def alive(self):
+        return True
+
     def close(self):
         pass

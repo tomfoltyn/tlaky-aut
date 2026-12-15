@@ -27,6 +27,9 @@ jen přijímá, nic nevysílá.
 Po přiřazení všech čtyř kol poslouchá aplikace v přehledu jen ta tvoje.
 Číslo senzoru bývá vytištěné na jeho těle a umí ho vypsat i pneuservis.
 
+Vpravo nahoře je vidět stav modulu: zelená tečka znamená, že odpovídá.
+Aplikace to kontroluje každé dvě sekundy a výpadek ohlásí.
+
 Šipky fungují i bez Fn (F, X, Z, C).
 
 ## Co nečte

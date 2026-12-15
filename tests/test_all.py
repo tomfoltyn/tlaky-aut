@@ -92,6 +92,17 @@ class Streaming(unittest.TestCase):
         ids = {e[1]["id"] for e in self.run_loop([]) if e[0] == "hit"}
         self.assertEqual(ids, {s[2] for s in demo.DemoRadio.SENSORS})
 
+    def test_lost_module_is_reported(self):
+        radio = demo.DemoRadio(seed=1)
+        radio.alive = mock.Mock(side_effect=[True, False, True] + [False] * 9)
+        now = [0.0]
+
+        def sleep(s):
+            now[0] += s
+        with self.assertRaises(ConnectionError):
+            scanner.run(radio, None, queue.Queue(), queue.Queue(), lambda: now[0], sleep)
+        self.assertEqual(radio.alive.call_count, 6)   # jeden výpadek nevadí
+
     def test_recording_can_be_decoded_again(self):
         path = os.path.join(tempfile.mkdtemp(), "r.jsonl")
         events = self.run_loop([("record", path, 60)], limit=80)
@@ -218,6 +229,15 @@ class Application(unittest.TestCase):
             self.app.selected = ("renault", i + 1)
             self.press("enter", str(i + 1))
         self.press("esc")
+
+    def test_module_indicator(self):
+        self.assertEqual(self.app.module_state()[0], "hledám modul")
+        self.app.tick()
+        self.assertEqual(self.app.module_state()[0], "modul připojen")
+        self.send(("error", "Modul přestal odpovídat."))
+        self.assertTrue(self.app.error)
+        self.press("enter")
+        self.assertEqual(self.app.module_state()[0], "hledám modul")
 
     def test_assign_persist_and_listen_only_to_own(self):
         self.assign_all()
