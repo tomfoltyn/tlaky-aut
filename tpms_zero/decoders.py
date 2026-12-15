@@ -325,7 +325,7 @@ def _d_bmw(bits):
     if idv == 0:
         return None
     cp = min(len_msg, 10)
-    return _result("BMW" if len_msg == 11 else "Audi", idv, kpa, temp,
+    return _result("BMW, VW, Audi", idv, kpa, temp,
                    len_msg * 8, 25, "2FSKDev476Async", raw, cp,
                    btn=(raw[7] if len_msg == 11 else 0),
                    cnt=(raw[8] if len_msg == 11 else 0), fix=brand)

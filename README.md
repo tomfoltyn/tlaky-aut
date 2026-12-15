@@ -32,6 +32,8 @@ Po přiřazení všech čtyř kol poslouchá aplikace v přehledu jen ta tvoje.
 ## Co nečte
 
 - Auta, která tlak jen odhadují z otáček kol (ABS). V kolech nic nevysílá.
+  Týká se to i řady Škodovek. Poznáš to tak, že auto neukazuje tlak v barech a
+  v menu se po dohuštění jen ukládá nebo resetuje.
 - Čepičky na ventilky přes Bluetooth.
 - Senzory, pro které nemá dekodér. Ty jde nahrát klávesou **R** ve skenu.
 

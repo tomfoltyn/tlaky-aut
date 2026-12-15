@@ -19,7 +19,7 @@ WHEEL_NAMES = {"LP": "levé přední", "PP": "pravé přední",
 BRANDS = [
     ("Všechny", None),
     ("Abarth, Mazda", ["abarth", "hyundai_vdo"]),
-    ("Audi", ["bmw", "hyundai_vdo"]),
+    ("Škoda, VW, Audi", ["bmw", "hyundai_vdo"]),
     ("BMW, Mini", ["bmw", "bmw_g3", "hyundai_vdo"]),
     ("Citroën, Peugeot", ["citroen", "hyundai_vdo", "schrader"]),
     ("Dacia, Renault", ["renault", "renault_0435r", "schrader_smd3", "schrader"]),
